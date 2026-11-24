@@ -9,7 +9,7 @@ A plugin for running testcases and checking the results in Neovim.
 ## Features
 
 - **Language settings** \
-  C++ and Python are supported out of the box; add or modify languages through the `languages` config.
+  C, C++, Python, and Java are supported out of the box; add or modify languages through the `languages` config.
 - You can switch the layout between **sidebar** and **floating** at runtime.
 - **Competitive Companion integration** \
   Receive a single problem into the current file, create a new file per problem, or generate a whole contest at once.

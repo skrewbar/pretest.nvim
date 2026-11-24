@@ -60,9 +60,19 @@ require("pretest").setup({
       compile = { exec = "g++", args = { "-o", "$bin", "$src" } },
       run = { exec = "$bin", args = {} },
     },
+    c = {
+      extensions = { "c" },
+      compile = { exec = "gcc", args = { "-o", "$bin", "$src", "-lm" } },
+      run = { exec = "$bin", args = {} },
+    },
     python = {
       extensions = { "py" },
       run = { exec = "python3", args = { "$src" } },
+    },
+    java = {
+      extensions = { "java" },
+      compile = { exec = "javac", args = { "-d", "$bin", "$src" } },
+      run = { exec = "java", args = { "-cp", "$bin", "$stem" } },
     },
   },
 
@@ -226,15 +236,10 @@ languages = {
 languages = { python = { run = { exec = "pypy3" } } },
 ```
 
-- Add C and Rust
+- Add Rust
 
 ```lua
 languages = {
-  c = {
-    extensions = { "c" },
-    compile = { exec = "gcc", args = { "-O2", "-o", "$bin", "$src" } },
-    run = { exec = "$bin" },
-  },
   rust = {
     extensions = { "rs" },
     compile = { exec = "rustc", args = { "-O", "-o", "$bin", "$src" } },
@@ -243,19 +248,13 @@ languages = {
 },
 ```
 
-- Add Java
+- Java with a larger stack
 
 ```lua
-languages = {
-  java = {
-    extensions = { "java" },
-    compile = { exec = "javac", args = { "-d", "$bin", "$src" } },
-    run = { exec = "java", args = { "-cp", "$bin", "$stem" } },
-  },
-},
+languages = { java = { run = { args = { "-Xss512m", "-cp", "$bin", "$stem" } } } },
 ```
 
-`javac` writes a directory rather than a file, so you can use `$bin` as the class directory (`.pretest/Main.out/Main.class` for `Main.java`).
+The default Java setting uses `$bin` as the class directory, because `javac` writes a directory rather than a file (`.pretest/Main.out/Main.class` for `Main.java`). The class is run by the file name (`$stem`), so the public class must have the same name as the file.
 
 Run through a shell when you need shell features, for example a larger stack on Linux:
 

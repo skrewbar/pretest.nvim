@@ -60,9 +60,19 @@ require("pretest").setup({
       compile = { exec = "g++", args = { "-o", "$bin", "$src" } },
       run = { exec = "$bin", args = {} },
     },
+    c = {
+      extensions = { "c" },
+      compile = { exec = "gcc", args = { "-o", "$bin", "$src", "-lm" } },
+      run = { exec = "$bin", args = {} },
+    },
     python = {
       extensions = { "py" },
       run = { exec = "python3", args = { "$src" } },
+    },
+    java = {
+      extensions = { "java" },
+      compile = { exec = "javac", args = { "-d", "$bin", "$src" } },
+      run = { exec = "java", args = { "-cp", "$bin", "$stem" } },
     },
   },
 
@@ -226,15 +236,10 @@ languages = {
 languages = { python = { run = { exec = "pypy3" } } },
 ```
 
-- C와 Rust 추가
+- Rust 추가
 
 ```lua
 languages = {
-  c = {
-    extensions = { "c" },
-    compile = { exec = "gcc", args = { "-O2", "-o", "$bin", "$src" } },
-    run = { exec = "$bin" },
-  },
   rust = {
     extensions = { "rs" },
     compile = { exec = "rustc", args = { "-O", "-o", "$bin", "$src" } },
@@ -243,19 +248,13 @@ languages = {
 },
 ```
 
-- Java 추가
+- Java 스택 크기 키우기
 
 ```lua
-languages = {
-  java = {
-    extensions = { "java" },
-    compile = { exec = "javac", args = { "-d", "$bin", "$src" } },
-    run = { exec = "java", args = { "-cp", "$bin", "$stem" } },
-  },
-},
+languages = { java = { run = { args = { "-Xss512m", "-cp", "$bin", "$stem" } } } },
 ```
 
-`javac`는 파일이 아닌 디렉터리에 출력하므로 `$bin`을 클래스 디렉터리로 사용하는 방식을 사용할 수 있습니다(`Main.java`이면 `.pretest/Main.out/Main.class`).
+`javac`는 파일이 아닌 디렉터리에 출력하므로 기본 Java 설정은 `$bin`을 클래스 디렉터리로 사용합니다(`Main.java`이면 `.pretest/Main.out/Main.class`). 클래스는 파일 이름(`$stem`)으로 실행되므로 public 클래스 이름이 파일 이름과 같아야 합니다.
 
 셸 기능이 필요할 때는 셸을 통해 실행합니다. 예를 들어 Linux에서 스택 크기를 키우는 경우:
 

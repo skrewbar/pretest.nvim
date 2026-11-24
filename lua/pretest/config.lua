@@ -173,11 +173,34 @@ local defaults = {
         args = {},
       },
     },
+    c = {
+      extensions = { "c" },
+      compile = {
+        exec = "gcc",
+        args = { "-o", "$bin", "$src", "-lm" },
+      },
+      run = {
+        exec = "$bin",
+        args = {},
+      },
+    },
     python = {
       extensions = { "py" },
       run = {
         exec = "python3",
         args = { "$src" },
+      },
+    },
+    java = {
+      extensions = { "java" },
+      -- `$bin` is the class directory; the public class must match the file name.
+      compile = {
+        exec = "javac",
+        args = { "-d", "$bin", "$src" },
+      },
+      run = {
+        exec = "java",
+        args = { "-cp", "$bin", "$stem" },
       },
     },
   },

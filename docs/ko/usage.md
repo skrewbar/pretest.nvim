@@ -6,7 +6,7 @@
 
 ## UI 열기
 
-[`languages`](configuration.md#languages)에 설정된 filetype(기본값은 `cpp`, `python`)의 소스 파일을 열고 `:Pretest` 혹은 키맵을 등록했다면 `<leader>j`로 UI를 엽니다.
+[`languages`](configuration.md#languages)에 설정된 filetype(기본값은 `c`, `cpp`, `python`, `java`)의 소스 파일을 열고 `:Pretest` 혹은 키맵을 등록했다면 `<leader>j`로 UI를 엽니다.
 
 pretest는 해당 소스의 `.prob` 파일을 읽어 오거나 없으면 `Local: <파일명>`이라는 빈 문제를 만들고 UI를 열어 커서를 헤더에 둡니다. UI에서 다시 `:Pretest`를 실행하면 소스로 돌아갑니다. 플로팅 레이아웃은 소스를 가리므로 대신 UI를 닫습니다. pretest 창 안에서 `q`를 누르거나 pretest 창 중 하나에서 `:q`를 실행해도 UI 전체가 닫힙니다. UI를 닫아도 결과와 편집 내용은 Neovim 세션이 끝날 때까지 그 소스 파일에 붙어 있습니다.
 

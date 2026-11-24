@@ -6,7 +6,7 @@ This page follows a typical workflow: opening the UI, entering testcases, runnin
 
 ## Opening the UI
 
-Open a source file whose filetype is configured under [`languages`](configuration.md#languages) (`cpp` and `python` by default) and open the UI with `:Pretest`, or `<leader>j` if you registered the keymap.
+Open a source file whose filetype is configured under [`languages`](configuration.md#languages) (`c`, `cpp`, `python`, and `java` by default) and open the UI with `:Pretest`, or `<leader>j` if you registered the keymap.
 
 pretest loads the `.prob` file for that source, or creates an empty problem named `Local: <filename>` if there is none, then opens the UI and puts the cursor in the header. Running `:Pretest` again from the UI jumps back to the source; in the floating layout, which covers the source, it closes the UI instead. Pressing `q` inside a pretest window or running `:q` in one of them also closes the whole UI. Closing the UI does not discard anything: results and edits stay attached to the source file for the rest of the Neovim session.
 
