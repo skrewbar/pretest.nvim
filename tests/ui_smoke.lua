@@ -1079,6 +1079,222 @@ case("<C-w>T on the source window leaves an empty window behind", function()
   check_eq("new tab shows the source", vim.api.nvim_get_current_buf(), src)
 end)
 
+-- Move / rename ------------------------------------------------------------
+
+---In-process LSP server that tracks which documents are open.
+---@param open table<string, boolean>
+local function fake_lsp(open)
+  return function(dispatchers)
+    local closing = false
+    local id = 0
+    return {
+      request = function(method, _, callback)
+        id = id + 1
+        if method == "initialize" then
+          callback(nil, { capabilities = { textDocumentSync = { openClose = true, change = 1, save = true } } })
+        elseif method == "shutdown" then
+          callback(nil, nil)
+        end
+        return true, id
+      end,
+      notify = function(method, params)
+        if method == "textDocument/didOpen" then
+          open[params.textDocument.uri] = true
+        elseif method == "textDocument/didClose" then
+          open[params.textDocument.uri] = nil
+        elseif method == "exit" then
+          dispatchers.on_exit(0, 15)
+        end
+        return true
+      end,
+      is_closing = function()
+        return closing
+      end,
+      terminate = function()
+        closing = true
+      end,
+    }
+  end
+end
+
+---Attach a fake LSP client to every C++ buffer while `fn` runs.
+---@param fn fun(open: table<string, boolean>)
+local function with_fake_lsp(fn)
+  -- Keep the test out of the user's lsp.log (0.12 opens the file at any level).
+  vim.lsp.log.set_level(vim.log.levels.OFF)
+  if vim.lsp.log._set_filename then
+    vim.lsp.log._set_filename(tmp .. "/lsp.log")
+  end
+  local open = {}
+  local group = vim.api.nvim_create_augroup("pretest_test_lsp", { clear = true })
+  -- Filetype detection is off under -u NONE.
+  vim.api.nvim_create_autocmd("BufReadPost", {
+    group = group,
+    pattern = "*.cpp",
+    callback = function(ev)
+      vim.bo[ev.buf].filetype = "cpp"
+    end,
+  })
+  vim.api.nvim_create_autocmd("FileType", {
+    group = group,
+    pattern = "cpp",
+    callback = function(ev)
+      vim.lsp.start({ name = "fake", cmd = fake_lsp(open), root_dir = tmp }, { bufnr = ev.buf })
+    end,
+  })
+  local ok, err = xpcall(fn, debug.traceback, open)
+  vim.api.nvim_del_augroup_by_id(group)
+  for _, client in ipairs(vim.lsp.get_clients({ name = "fake" })) do
+    client:stop(true)
+  end
+  if not ok then
+    error(err, 0)
+  end
+end
+
+---@param open table<string, boolean>
+---@return string[]
+local function open_uris(open)
+  local uris = vim.tbl_keys(open)
+  table.sort(uris)
+  return uris
+end
+
+case("move reopens the source in a new buffer that LSP follows", function()
+  with_fake_lsp(function(open)
+    reset_windows()
+    local s = open_source(THREE)
+    local old_buf, old_path = s.src_bufnr, s.src_path
+    local src_win = win_of(old_buf)
+    vim.api.nvim_set_current_win(src_win)
+    vim.wait(500, function()
+      return open[vim.uri_from_fname(old_path)]
+    end)
+    check_eq("LSP opened the source", open_uris(open), { vim.uri_from_fname(old_path) })
+    -- Unsaved edit: move writes it first.
+    vim.api.nvim_buf_set_lines(old_buf, 0, -1, false, { "int main() {", "  return 0;", "}" })
+    vim.api.nvim_win_set_cursor(src_win, { 2, 2 })
+
+    local new_path = tmp .. "/moved/m" .. seq .. ".cpp"
+    ui.move_source(new_path)
+    settle()
+
+    local new_buf = vim.api.nvim_win_get_buf(src_win)
+    check("old buffer wiped", not vim.api.nvim_buf_is_valid(old_buf))
+    check_eq("window shows the moved file", vim.api.nvim_buf_get_name(new_buf), new_path)
+    check_eq("cursor kept", vim.api.nvim_win_get_cursor(src_win), { 2, 2 })
+    check_eq("session follows", { s.src_bufnr, s.src_path }, { new_buf, new_path })
+    check("file moved", vim.fn.filereadable(old_path) == 0 and vim.fn.filereadable(new_path) == 1)
+    check_eq("edit written before the move", vim.fn.readfile(new_path), { "int main() {", "  return 0;", "}" })
+    check("new .prob exists", vim.fn.filereadable(prob.prob_path(new_path)) == 1)
+    check("not modified", not vim.bo[new_buf].modified)
+    check("UI still open", ui.is_open())
+    check_eq("LSP closed the old path and opened the new one", open_uris(open), { vim.uri_from_fname(new_path) })
+    check("LSP attached to the new buffer", #vim.lsp.get_clients({ bufnr = new_buf, name = "fake" }) == 1)
+
+    vim.cmd("silent undo")
+    check_eq("undo history carried over", lines(new_buf), { "int main() {}" })
+    vim.cmd("silent redo")
+    local ok, err = pcall(vim.cmd, "silent write")
+    check(":w works without E13", ok, tostring(err))
+  end)
+end)
+
+case("rename from a UI window keeps the UI windows", function()
+  reset_windows()
+  local s = open_source(THREE)
+  local old_buf, old_path = s.src_bufnr, s.src_path
+  local src_win = win_of(old_buf)
+  local header_win = win_of(s.bufs.header)
+  vim.api.nvim_set_current_win(header_win)
+
+  local new_path = tmp .. "/r" .. seq .. ".cpp"
+  ui.move_source(vim.fn.fnamemodify(new_path, ":t"), { relative_to = "src_dir" })
+  settle()
+
+  check("file renamed", vim.fn.filereadable(old_path) == 0 and vim.fn.filereadable(new_path) == 1)
+  check_eq("source window shows the renamed file", vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(src_win)), new_path)
+  check_eq("session follows", s.src_path, new_path)
+  check_eq("focus stays in the header", vim.api.nvim_get_current_win(), header_win)
+  local kept = true
+  for win, buf in pairs(s.win_bufs) do
+    kept = kept and vim.api.nvim_win_get_buf(win) == buf
+  end
+  check("UI windows keep their buffers", kept)
+end)
+
+case("move reuses a stale buffer for the destination", function()
+  reset_windows()
+  local s = open_source(THREE)
+  local new_path = tmp .. "/d" .. seq .. ".cpp"
+  local dest = vim.fn.bufadd(new_path)
+  vim.fn.bufload(dest)
+  vim.bo[dest].modified = true
+  vim.api.nvim_set_current_win(win_of(s.src_bufnr))
+  local old_path = s.src_path
+  ui.move_source(new_path)
+  check("modified destination buffer blocks the move", vim.fn.filereadable(old_path) == 1)
+
+  vim.bo[dest].modified = false
+  ui.move_source(new_path)
+  settle()
+  check_eq("destination buffer reused", vim.api.nvim_get_current_buf(), dest)
+  check_eq("reloaded from disk", lines(dest), { "int main() {}" })
+end)
+
+---Move the session source to `new_path` while `fn_name` in `vim.fn` throws.
+---@return table session, integer old_buf, integer src_win, table notified
+local function move_with_broken_fn(fn_name, new_path)
+  reset_windows()
+  local s = open_source(THREE)
+  local old_buf = s.src_bufnr
+  local src_win = win_of(old_buf)
+  vim.api.nvim_set_current_win(src_win)
+  local notified = {}
+  local orig_fn, notify = vim.fn[fn_name], vim.notify
+  vim.fn[fn_name] = function()
+    error("broken " .. fn_name)
+  end
+  vim.notify = function(msg, level)
+    notified[#notified + 1] = { msg, level }
+  end
+  local ok, err = pcall(ui.move_source, new_path)
+  vim.fn[fn_name] = orig_fn
+  vim.notify = notify
+  if not ok then
+    error(err, 0)
+  end
+  settle()
+  return s, old_buf, src_win, notified
+end
+
+---@param path string
+---@return integer[]
+local function bufs_named(path)
+  return vim.tbl_filter(function(b)
+    return vim.api.nvim_buf_get_name(b) == path
+  end, vim.api.nvim_list_bufs())
+end
+
+case("move falls back to renaming the buffer when it cannot be reopened", function()
+  local new_path = tmp .. "/f" .. (seq + 1) .. ".cpp"
+  local s, old_buf, src_win, notified = move_with_broken_fn("bufadd", new_path)
+  check_eq("source window keeps the same buffer", vim.api.nvim_win_get_buf(src_win), old_buf)
+  check_eq("buffer renamed", vim.api.nvim_buf_get_name(old_buf), new_path)
+  check_eq("session follows", { s.src_bufnr, s.src_path }, { old_buf, new_path })
+  check("file and .prob moved", vim.fn.filereadable(new_path) == 1 and vim.fn.filereadable(prob.prob_path(new_path)) == 1)
+  check("error reported", notified[1] and notified[1][2] == vim.log.levels.ERROR)
+end)
+
+case("fallback drops a half-made buffer for the destination", function()
+  local new_path = tmp .. "/h" .. (seq + 1) .. ".cpp"
+  local s, old_buf, src_win, notified = move_with_broken_fn("winsaveview", new_path)
+  check_eq("one buffer for the new path: the renamed one", bufs_named(new_path), { old_buf })
+  check_eq("source window shows it", vim.api.nvim_win_get_buf(src_win), old_buf)
+  check_eq("session follows", { s.src_bufnr, s.src_path }, { old_buf, new_path })
+  check("error reported", notified[1] and notified[1][2] == vim.log.levels.ERROR)
+end)
+
 reset_windows()
 
 -- Done ---------------------------------------------------------------------

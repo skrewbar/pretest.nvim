@@ -2950,17 +2950,65 @@ local function resolve_move_dest(dest, old_src, relative_to)
   return abs
 end
 
----@param bufnr integer
----@param old_name string
-local function wipe_leftover_buf(bufnr, old_name)
-  if old_name == "" then
-    return
-  end
+---Buffer named exactly `path` (`bufnr()` would treat it as a pattern).
+---@param path string
+---@return integer|nil
+local function buf_by_name(path)
   for _, b in ipairs(vim.api.nvim_list_bufs()) do
-    if b ~= bufnr and b and vim.api.nvim_buf_is_valid(b) and vim.api.nvim_buf_get_name(b) == old_name then
-      pcall(vim.api.nvim_buf_delete, b, { force = true })
+    if vim.api.nvim_buf_is_valid(b) and vim.api.nvim_buf_get_name(b) == path then
+      return b
     end
   end
+  return nil
+end
+
+---Show the moved file in a buffer of its own in place of `old_buf`, then wipe
+---`old_buf`. Renaming `old_buf` instead would leave LSP clients on the old URI
+---(they only re-open a renamed document on BufWritePost), and `:w` would hit E13.
+---Window views and undo history carry over.
+---@param old_buf integer
+---@param new_src string
+---@return integer new_buf
+local function replace_source_buf(old_buf, new_src)
+  local was_loaded = vim.api.nvim_buf_is_loaded(old_buf)
+  local undo_file = nil
+  if was_loaded then
+    undo_file = vim.fn.tempname()
+    local ok = pcall(vim.api.nvim_buf_call, old_buf, function()
+      vim.cmd("silent wundo! " .. vim.fn.fnameescape(undo_file))
+    end)
+    if not ok then
+      undo_file = nil
+    end
+  end
+
+  local new_buf = vim.fn.bufadd(new_src)
+  vim.bo[new_buf].buflisted = true
+  if vim.api.nvim_buf_is_loaded(new_buf) then
+    -- An unmodified buffer for the path from before the file existed: read it now.
+    vim.api.nvim_buf_call(new_buf, function()
+      vim.cmd("silent edit!")
+    end)
+  elseif was_loaded then
+    vim.fn.bufload(new_buf)
+  end
+
+  if undo_file then
+    pcall(vim.api.nvim_buf_call, new_buf, function()
+      vim.cmd("silent! rundo " .. vim.fn.fnameescape(undo_file))
+    end)
+    vim.fn.delete(undo_file)
+  end
+
+  for _, win in ipairs(vim.fn.win_findbuf(old_buf)) do
+    vim.api.nvim_win_call(win, function()
+      local view = vim.fn.winsaveview()
+      vim.cmd.buffer({ args = { tostring(new_buf) }, mods = { keepalt = true, silent = true } })
+      vim.fn.winrestview(view)
+    end)
+  end
+  pcall(vim.api.nvim_buf_delete, old_buf, { force = true })
+  return new_buf
 end
 
 ---Rename or move the source file and reconnect `.prob` / binary / session.
@@ -3026,6 +3074,12 @@ function M.move_source(dest, opts)
     return
   end
 
+  local dest_buf = buf_by_name(new_src)
+  if dest_buf and vim.bo[dest_buf].modified then
+    util.notify("destination is open with unsaved changes: " .. new_src, vim.log.levels.ERROR)
+    return
+  end
+
   local live_session = nil
   if session and session.src_path == old_src then
     live_session = session
@@ -3072,9 +3126,25 @@ function M.move_source(dest, opts)
   end
 
   if bufnr and vim.api.nvim_buf_is_valid(bufnr) then
-    local old_name = vim.api.nvim_buf_get_name(bufnr)
-    pcall(vim.api.nvim_buf_set_name, bufnr, new_src)
-    wipe_leftover_buf(bufnr, old_name)
+    local ok, res = pcall(replace_source_buf, bufnr, new_src)
+    if ok then
+      bufnr = res
+    else
+      -- Could not reopen: rename the buffer in place so its windows and the session
+      -- agree on new_src. A buffer already made for new_src is dropped first.
+      local stray = buf_by_name(new_src)
+      if stray and stray ~= bufnr then
+        for _, win in ipairs(vim.fn.win_findbuf(stray)) do
+          pcall(vim.api.nvim_win_set_buf, win, bufnr)
+        end
+        pcall(vim.api.nvim_buf_delete, stray, { force = true })
+      end
+      pcall(vim.api.nvim_buf_set_name, bufnr, new_src)
+      util.notify(
+        "could not reopen " .. new_src .. ": " .. tostring(res) .. " (renamed the buffer instead; :w! reconnects LSP)",
+        vim.log.levels.ERROR
+      )
+    end
   end
 
   local problem = nil
