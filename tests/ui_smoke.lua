@@ -1242,6 +1242,24 @@ case("move reuses a stale buffer for the destination", function()
   check_eq("reloaded from disk", lines(dest), { "int main() {}" })
 end)
 
+case("move overwrites a leftover .prob at the destination", function()
+  reset_windows()
+  local s = open_source(THREE)
+  local new_path = tmp .. "/stale" .. seq .. ".cpp"
+  local stale = prob.prob_path(new_path)
+  vim.fn.mkdir(vim.fn.fnamemodify(stale, ":h"), "p")
+  vim.fn.writefile({ vim.json.encode({ name = "stale", srcPath = new_path, tests = {} }) }, stale)
+  vim.api.nvim_set_current_win(win_of(s.src_bufnr))
+  local old_path = s.src_path
+  ui.move_source(new_path)
+  settle()
+
+  check("file moved", vim.fn.filereadable(old_path) == 0 and vim.fn.filereadable(new_path) == 1)
+  local moved = vim.json.decode(table.concat(vim.fn.readfile(stale), "\n"))
+  check_eq("leftover .prob overwritten", #moved.tests, #THREE)
+  check_eq("session problem follows", #s.problem.tests, #THREE)
+end)
+
 ---Move the session source to `new_path` while `fn_name` in `vim.fn` throws.
 ---@return table session, integer old_buf, integer src_win, table notified
 local function move_with_broken_fn(fn_name, new_path)

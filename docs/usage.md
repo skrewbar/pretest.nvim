@@ -146,7 +146,7 @@ The UI follows the buffer you are editing. Moving to another supported source fi
 :Pretest move ../round2/b.cpp
 ```
 
-Both commands save the buffer if needed, rename the file on disk and the buffer, and move the `.prob` file and compiled binary to the new name. They do nothing if the destination file or `.prob` already exists, or if the new extension is not a supported language.
+Both commands save the buffer if needed, rename the file on disk and the buffer, and move the `.prob` file and compiled binary to the new name. They do nothing if the destination file already exists or if the new extension is not a supported language. If only a `.prob` exists there, without a source file, that `.prob` is overwritten.
 
 Both complete file paths with `<Tab>`.
 

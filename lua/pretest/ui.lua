@@ -3067,13 +3067,6 @@ function M.move_source(dest, opts)
     return
   end
 
-  local new_prob = prob.prob_path(new_src)
-  local old_prob = prob.prob_path(old_src)
-  if new_prob and new_prob ~= old_prob and vim.fn.filereadable(new_prob) == 1 then
-    util.notify("destination .prob already exists: " .. new_prob, vim.log.levels.ERROR)
-    return
-  end
-
   local dest_buf = buf_by_name(new_src)
   if dest_buf and vim.bo[dest_buf].modified then
     util.notify("destination is open with unsaved changes: " .. new_src, vim.log.levels.ERROR)

@@ -74,7 +74,7 @@ Input and Expected are edited directly in their windows and can be saved with `:
 
 Both commands save the buffer, rename the file and buffer, and move the `.prob` file and compiled binary to match the new path.
 
-The command does nothing if a file already exists at the destination, if the corresponding `.prob` already exists, or if the extension is not a configured language.
+The command does nothing if a file already exists at the destination or if the extension is not a configured language.
 
 ## Competitive Companion
 

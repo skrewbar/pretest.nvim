@@ -151,6 +151,8 @@ end
 ---Move a `.prob` to the name implied by `new_src`. Updates `srcPath` (and
 ---`url` / local `name` when they still match the old path). `problem` is
 ---mutated when provided; otherwise the old file is loaded from disk.
+---A `.prob` already at the new name is left over from a source that no longer
+---exists there, so it is overwritten (or removed when there is nothing to move).
 ---@param old_src string
 ---@param new_src string
 ---@param problem pretest.Problem|nil
@@ -166,10 +168,6 @@ function M.relocate(old_src, new_src, problem)
     return nil, nil, "failed to compute new .prob path"
   end
 
-  if old_path ~= new_path and vim.fn.filereadable(new_path) == 1 then
-    return nil, new_path, "destination .prob already exists: " .. new_path
-  end
-
   if not problem then
     if old_path then
       local content = util.read_file(old_path)
@@ -183,6 +181,9 @@ function M.relocate(old_src, new_src, problem)
   end
 
   if not problem then
+    if old_path ~= new_path and vim.fn.filereadable(new_path) == 1 then
+      vim.fn.delete(new_path)
+    end
     return nil, new_path, nil
   end
 
