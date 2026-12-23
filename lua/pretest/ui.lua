@@ -233,6 +233,16 @@ local function make_buf(name, modifiable)
   return buf
 end
 
+---Opt a buffer out of smooth scrolling (snacks.nvim, mini.animate, cinnamon.nvim).
+---The animation moves the cursor through the header's case rows, which selects them,
+---and the header redraw that follows can stop it halfway.
+---@param buf integer
+local function disable_scroll_animation(buf)
+  vim.b[buf].snacks_scroll = false
+  vim.b[buf].minianimate_config = { scroll = { enable = false } }
+  vim.b[buf].cinnamon_disable = true
+end
+
 local function clear_ui_modified()
   if not session or not session.bufs then
     return
@@ -2114,6 +2124,7 @@ function M.ensure_session(src_bufnr)
     compile_stderr = "",
     compile_status = nil,
   }
+  disable_scroll_animation(session.bufs.header)
   if #problem.tests == 0 then
     session.index = 0
   else

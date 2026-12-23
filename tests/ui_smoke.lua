@@ -446,6 +446,16 @@ case("header cursor selects a case once", function()
   check_header_full("after header select")
 end)
 
+case("smooth scrolling is off in the header only", function()
+  local s = open_source(THREE)
+  for key, buf in pairs(s.bufs) do
+    local b = vim.b[buf]
+    local got = { b.snacks_scroll, b.minianimate_config, b.cinnamon_disable }
+    local want = key == "header" and { false, { scroll = { enable = false } }, true } or {}
+    check_eq(key, got, want)
+  end
+end)
+
 case("add/delete testcase rebuild header rows", function()
   local s = open_source(THREE)
   ui.add_testcase()
