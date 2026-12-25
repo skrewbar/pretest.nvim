@@ -446,6 +446,43 @@ case("header cursor selects a case once", function()
   check_header_full("after header select")
 end)
 
+case("RE/Stderr sections keep the header cursor with splitkeep=screen", function()
+  local splitkeep, scrolloff = vim.o.splitkeep, vim.o.scrolloff
+  vim.o.splitkeep, vim.o.scrolloff = "screen", 4
+  local ok, err = pcall(function()
+    local tests = {}
+    for i = 1, 10 do
+      tests[i] = { tostring(i), "" }
+    end
+    local s = open_source(tests)
+    local win = vim.fn.bufwinid(s.bufs.header)
+    vim.api.nvim_set_current_win(win)
+    vim.api.nvim_win_set_cursor(win, { 12, 0 })
+    vim.api.nvim_exec_autocmds("CursorMoved", { buffer = s.bufs.header })
+    vim.cmd("redraw")
+
+    local function check_case_8(name)
+      vim.cmd("redraw")
+      check_eq(name .. ": cursor row", vim.api.nvim_win_get_cursor(win)[1], 12)
+      vim.api.nvim_exec_autocmds("CursorMoved", { buffer = s.bufs.header })
+      check_eq(name .. ": selected case", s.index, 8)
+    end
+    check_case_8("before the run")
+    ui.run({ 8 }, false)
+    hooks.on_case_done(8, RE())
+    check("RE and Stderr shown", shown(s.bufs.re) and shown(s.bufs.stderr))
+    check_case_8("sections opened")
+    ui.run({ 8 }, false)
+    check("RE and Stderr hidden", not shown(s.bufs.re) and not shown(s.bufs.stderr))
+    check_case_8("sections closed")
+    check_eq("splitkeep restored", vim.o.splitkeep, "screen")
+  end)
+  vim.o.splitkeep, vim.o.scrolloff = splitkeep, scrolloff
+  if not ok then
+    error(err, 0)
+  end
+end)
+
 case("smooth scrolling is off in the header only", function()
   local s = open_source(THREE)
   for key, buf in pairs(s.bufs) do

@@ -1345,7 +1345,11 @@ local function render_layout(opts)
   if not opts.force and session.layout_key == key then
     return
   end
-  with_applying(function()
+  -- With "screen"/"topline" (LazyVim sets "screen"), resizing moves the header cursor to
+  -- another case row, which selects that case once CursorMoved fires after the layout.
+  local splitkeep = vim.o.splitkeep
+  vim.o.splitkeep = "cursor"
+  local ok, err = pcall(with_applying, function()
     if session.ui_mode == "sidebar" then
       if view.re then
         ensure_sidebar_extra_win("re", re_h)
@@ -1362,6 +1366,10 @@ local function render_layout(opts)
       apply_float_layout(view.re, view.err)
     end
   end)
+  vim.o.splitkeep = splitkeep
+  if not ok then
+    error(err, 0)
+  end
   session.layout_key = key
 end
 
